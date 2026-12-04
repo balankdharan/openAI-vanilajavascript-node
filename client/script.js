@@ -1,6 +1,9 @@
 import bot from "./assets/bot.svg";
 import user from "./assets/user.svg";
 
+// Where the Express API runs. Set VITE_API_URL in client/.env to change it.
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 const form = document.querySelector("form");
 const chatConatiner = document.querySelector("#chat_container");
 
@@ -20,7 +23,7 @@ function typeText(element, text) {
   let index = 0;
   let interval = setInterval(() => {
     if (index < text.length) {
-      element.innerHTML = text.charAt(index);
+      element.textContent += text.charAt(index);
       index++;
     } else {
       clearInterval(interval);
@@ -33,6 +36,13 @@ function generateUniqueId() {
   const randomNumber = Math.random();
   const hexaDecimalString = randomNumber.toString(16);
   return `id-${timeStamp}-${hexaDecimalString}`;
+}
+
+// Show text as text, so typing "<b>" doesn't turn into HTML.
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
 }
 
 function chatStripe(isAi, value, uniqueId) {
@@ -55,8 +65,10 @@ const handleSubmit = async (e) => {
   e.preventDefault();
 
   const data = new FormData(form);
+  const prompt = (data.get("prompt") || "").trim();
+  if (!prompt) return;
 
-  chatConatiner.innerHTML += chatStripe(false, data.get("prompt"));
+  chatConatiner.innerHTML += chatStripe(false, escapeHtml(prompt));
   form.reset();
 
   const uniqueId = generateUniqueId();
@@ -66,35 +78,36 @@ const handleSubmit = async (e) => {
   const messageDiv = document.getElementById(uniqueId);
   loader(messageDiv);
 
-  const response = await fetch("http://localhost:5000/", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: data.get("prompt"),
-    }),
-  });
+  let response;
+  try {
+    response = await fetch(`${API_URL}/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ prompt }),
+    });
+  } catch {
+    clearInterval(loadInterval);
+    messageDiv.textContent =
+      "Can't reach the server. Make sure the backend is running on " + API_URL;
+    return;
+  }
 
   clearInterval(loadInterval);
-  messageDiv.innerHTML = " ";
+  messageDiv.textContent = "";
 
+  const result = await response.json().catch(() => ({}));
   if (response.ok) {
-    const data = await response.json();
-    const parsedData = data.bot.trim();
-
-    typeText(messageDiv, parsedData);
+    typeText(messageDiv, result.bot.trim());
   } else {
-    const err = await response.text();
-
-    messageDiv.innerHTML = "Something went wrong";
-    alert(err);
+    messageDiv.textContent = result.error || "Something went wrong";
   }
 };
 
 form.addEventListener("submit", handleSubmit);
 form.addEventListener("keyup", (e) => {
-  if (e.keyCode === 13) {
+  if (e.key === "Enter" && !e.shiftKey) {
     handleSubmit(e);
   }
 });

@@ -1,0 +1,21 @@
+services:
+  backend:
+    build: ./backend
+    container_name: openai-chat-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    # Put OPENAI_API_KEY (and optionally OPENAI_MODEL) in .env next to this file.
+    env_file:
+      - .env
+    environment:
+      - PORT=5000
+
+  client:
+    build: ./client
+    container_name: openai-chat-client
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
